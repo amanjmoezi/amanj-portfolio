@@ -30,9 +30,10 @@ It is two products in one codebase:
 1. **A public portfolio** — scroll-choreographed storytelling with canvas particles, pinned
    horizontal project gallery, self-drawing architecture diagrams, an animated timeline, bilingual
    RTL support and a real contact pipeline.
-2. **An admin studio** (`/admin`) — a password-protected dashboard to manage every piece of content:
-   inbox with read tracking, projects, skills, experience, testimonials, blog posts, site profile
-   and one-click JSON backups.
+2. **An admin studio** (`/admin`) — a password-protected dashboard to manage every piece of content
+   (inbox with read tracking, projects, skills, experience, testimonials, blog posts, site profile,
+   one-click JSON backups) plus a **first-party traffic analytics suite** with source attribution,
+   geo detection and live visit feed.
 
 Everything is persisted in a local SQLite database via `better-sqlite3` — no external CMS, no
 third-party services, no API keys required to run.
@@ -66,6 +67,13 @@ third-party services, no API keys required to run.
   </tr>
 </table>
 
+### Traffic Analytics
+
+<div align="center">
+<img src="docs/screenshots/traffic.jpg" alt="Traffic and sources dashboard" width="100%" />
+<br /><sub><b>Traffic & sources</b> — live visitors, daily views chart, source attribution, countries, devices, campaigns and a live visit feed</sub>
+</div>
+
 </div>
 
 ---
@@ -85,6 +93,7 @@ third-party services, no API keys required to run.
 | 🌗 | **Dark & Light themes** — CSS-variable design tokens, persisted in `localStorage` |
 | 💬 | **Testimonials slider & blog** — auto-advancing quote cards and a Markdown-powered blog |
 | ✅ | **Working contact form** — Zod validation, in-memory rate limiting (5 / 10 min / IP), messages stored in SQLite |
+| 📊 | **Built-in first-party analytics** — every visit is tracked automatically (source, country, device, dwell time, scroll depth) with zero third-party scripts |
 | 🔎 | **SEO out of the box** — metadata, Open Graph image, JSON-LD `Person` schema, `sitemap.xml`, `robots.txt`, generated favicon |
 | ♿ | **Accessible** — semantic landmarks, skip link, ARIA labels, visible focus rings, `prefers-reduced-motion` respected everywhere |
 
@@ -94,13 +103,16 @@ third-party services, no API keys required to run.
 |---|---|
 | 🔐 | **Secure login** — `ADMIN_PASSWORD` env, HTTP-only cookie storing a SHA-256 hash (never the password), 8-hour session, `timingSafeEqual` |
 | 📊 | **Overview dashboard** — unread counts, content metrics, 14-day message activity chart, recent messages, featured projects |
+| 📈 | **Traffic & sources** — live visitor count, views/unique visitors/avg time/bounce KPIs, daily area chart, source attribution (Google, Instagram, Telegram, ChatGPT…), countries & cities with flags, devices/browsers/OS, top pages, campaigns and a live visit feed (auto-refreshes every 15s) |
+| 🔗 | **UTM campaign link builder** — generate tagged links for Instagram bio, stories, newsletters… and see per-campaign performance |
+| 🧹 | **Traffic history control** — clear all recorded visits from Settings when you want a fresh start |
 | 📥 | **Inbox** — search across name/email/subject/body, All/Unread filter, mark one or all as read, one-click `mailto:` reply, delete with confirmation |
 | 📁 | **Projects** — create / edit / delete, feature toggle, EN + FA titles & descriptions, tags, year, link, gradient picker |
 | 🛠️ | **Skills** — grouped by category, proficiency slider with progress bars |
 | 💼 | **Experience** — full timeline CRUD with sort order and Persian translations |
 | 💬 | **Testimonials** — bilingual quotes, author name and role |
 | ✍️ | **Blog posts** — full CRUD with automatic slug generation, duplicate-slug protection, Markdown content in both languages |
-| ⚙️ | **Settings** — site profile fields, **one-click JSON backup** of all content, session & security overview |
+| ⚙️ | **Settings** — site profile fields, **one-click JSON backup** of all content, traffic history reset, session & security overview |
 | 🎨 | **Polished UI** — slide-over forms, confirmation dialogs, toast notifications, dark/light toggle, refresh button, mobile drawer |
 
 ---
@@ -141,6 +153,7 @@ Copy `.env.example` to `.env.local`:
 | `ADMIN_PASSWORD` | ✅ | `admin123` | Password for `/admin` — **change this** before deploying |
 | `NEXT_PUBLIC_SITE_URL` | recommended | `http://localhost:3000` | Canonical site URL for metadata, Open Graph, sitemap and JSON-LD |
 | `DATABASE_PATH` | optional | `./data/portfolio.db` | SQLite database file location |
+| `ANALYTICS_SALT` | optional | built-in salt | Salt used when hashing visitor IPs (set your own in production) |
 
 ---
 
@@ -175,17 +188,22 @@ Copy `.env.example` to `.env.local`:
 │   │   │   ├── admin-client.tsx # Login screen, shell, sidebar, toasts
 │   │   │   ├── admin-ui.tsx    # Drawer, ConfirmDialog, Field, EmptyState
 │   │   │   ├── admin-types.ts  # Shared types & helpers
-│   │   │   └── sections/       # Overview, Messages, Projects, Skills,
+│   │   │   └── sections/       # Overview, Traffic, Messages, Projects, Skills,
 │   │   │                       # Experience, Testimonials, Posts, Settings
 │   │   ├── api/
 │   │   │   ├── projects/       # Public projects endpoint
 │   │   │   ├── contact/        # Rate-limited contact form handler
-│   │   │   └── admin/          # Protected admin CRUD endpoints
+│   │   │   ├── track/          # Page-view + engagement beacons
+│   │   │   └── admin/          # Protected CRUD + analytics endpoints
 │   │   ├── sitemap.ts · robots.ts · opengraph-image.tsx · icon.tsx
 │   ├── components/             # Hero, Projects, Skills, Experience, Blog, …
+│   │   └── analytics-tracker.tsx # Client beacon tracker (page views + engagement)
 │   └── lib/
-│       ├── db.ts               # Schema, CRUD queries, seed content
+│       ├── db.ts               # Schema, CRUD queries, visits, seed content
 │       ├── auth.ts             # Admin token & `requireAdmin` guard
+│       ├── analytics.ts        # Aggregation engine for the Traffic dashboard
+│       ├── analytics-sources.ts # Source classification (UTM, referrer, platforms)
+│       ├── analytics-geo.ts    # UA parser, IP hashing, multi-layer geo detection
 │       ├── i18n.tsx            # EN/FA dictionary + RTL handling
 │       └── markdown.tsx        # Lightweight Markdown → React renderer
 ├── tailwind.config.ts          # Token-mapped Tailwind theme
@@ -203,16 +221,69 @@ Copy `.env.example` to `.env.local`:
 | Section | What you can do |
 |---|---|
 | **Overview** | At-a-glance stats, 14-day message chart, recent messages, featured projects |
+| **Traffic** | Live visitors, KPIs, area chart, sources, countries, devices, pages, campaigns, UTM builder, live feed |
 | **Inbox** | Search, filter, mark read/unread, mark all read, reply by email, delete |
 | **Projects** | Full bilingual CRUD, feature toggle, gradient/year/link fields |
 | **Skills** | Add, edit, remove skills with category and 0–100 proficiency |
 | **Experience** | Manage roles, companies, periods (EN/FA), descriptions and sort order |
 | **Testimonials** | Manage quotes, authors and roles in both languages |
 | **Blog posts** | Manage articles with Markdown content, slug, date, reading time and tags |
-| **Settings** | Site profile, JSON backup export, security notes |
+| **Settings** | Site profile, JSON backup export, traffic history reset, security notes |
 
 All admin APIs are guarded server-side by `requireAdmin()` and validate input with **Zod**.
 Unauthenticated requests receive `401`.
+
+---
+
+## 📊 Analytics Engine
+
+A complete, privacy-first analytics stack built directly into the app — **no Google Analytics, no cookies, no third-party scripts**.
+
+### What gets tracked automatically
+
+`<AnalyticsTracker />` is mounted in the root layout and sends a beacon on every page view:
+
+| Signal | Details |
+|---|---|
+| **Page** | path, page title, referrer |
+| **Attribution** | `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` |
+| **Geo** | country, city, region, timezone |
+| **Device** | desktop / mobile / tablet, browser, OS, screen size, language |
+| **Engagement** | active dwell time (only while the tab is visible) and max scroll depth, flushed every 15s and on page leave |
+
+Visitor IDs live in `localStorage`, sessions in `sessionStorage`. `/admin`, `/api/*` and users with **Do Not Track** are skipped.
+
+### Source attribution — Google, Instagram, Telegram, ChatGPT & more
+
+A built-in classifier (`src/lib/analytics-sources.ts`) resolves traffic in three passes:
+
+1. **UTM parameters** override everything (`utm_source=instagram` → Instagram / social).
+2. **Referrer hostname** is matched against 50+ known platforms grouped by category:
+   - **Search** — Google, Bing, Yahoo, DuckDuckGo, Yandex, Baidu, Ecosia, Brave, Startpage, Qwant, Naver…
+   - **Social** — Instagram, Facebook, X (Twitter), LinkedIn, TikTok, Pinterest, Reddit, Threads, Telegram, WhatsApp, Discord, Snapchat
+   - **Video** — YouTube, Vimeo, Twitch
+   - **AI assistants** — ChatGPT, Perplexity, Claude, Gemini, Copilot, You.com, Phind
+   - **Email** — Gmail, Outlook, Substack, Mailchimp, Kit
+   - **Developer / communities** — GitHub, DEV, Hashnode, Stack Overflow, Hacker News, Medium, Product Hunt, Notion
+   - Everything else is kept as a **referral** with its domain, or **direct** when there is no referrer.
+3. **Session inheritance** — later page views in the same session keep the entry source, campaign and geolocation.
+
+> Apps like Instagram's in-app browser and WhatsApp often strip the referrer. The **Campaign link builder** in the Traffic dashboard generates tagged URLs (e.g. `?utm_source=instagram&utm_medium=bio&utm_campaign=portfolio-launch`) so those clicks are still attributed.
+
+### Geo detection — four layers
+
+1. **Edge / CDN headers** — `cf-ipcountry` (Cloudflare), `x-vercel-ip-country` + city (Vercel), `cloudfront-viewer-country`, `fastly-country`.
+2. **Local cache** — results cached in `geo_cache` keyed by the hashed IP.
+3. **IP lookup fallback** — `ipwho.is` (HTTPS, no API key) with a 1.8s timeout, only for public IPs.
+4. **Timezone heuristic** — offline timezone → country map (covers ~130 zones), also used for localhost/private IPs in development.
+
+### Dashboard & privacy
+
+- Live visitors (last 5 minutes), views, unique visitors, sessions, average time on page, average scroll depth, bounce rate.
+- Daily area chart (7 / 30 / 90 days), devices donut, browsers & OS, top countries with flags + top cities, top pages, campaigns and a live visit feed — auto-refreshes every 15 seconds.
+- **Bots are filtered** using a comprehensive crawler/headless UA pattern list and counted separately.
+- **Privacy by design:** raw IPs are never stored — only a salted SHA-256 hash (`ANALYTICS_SALT`), all data stays in your own SQLite file.
+- **Fresh start:** *Settings → Traffic history → Clear traffic history* deletes every recorded visit.
 
 ---
 
@@ -224,6 +295,8 @@ Unauthenticated requests receive `401`.
 |---|---|---|
 | `GET` | `/api/projects` | List projects ordered by year |
 | `POST` | `/api/contact` | Submit contact message (Zod validated, rate-limited) |
+| `POST` | `/api/track` | Record a page view via `sendBeacon` (source, geo, device, UTM) |
+| `POST` | `/api/track/engage` | Update dwell time and scroll depth for the latest page view |
 
 ### Auth
 
@@ -243,6 +316,7 @@ Unauthenticated requests receive `401`.
 | Blog posts | `GET /api/admin/posts` · `POST` · `PUT` · `DELETE ?id=` |
 | Messages | `GET /api/admin/messages` · `PATCH` `{ id, read }` · `DELETE ?id=` |
 | Settings | `GET /api/admin/settings` · `PUT` |
+| Analytics | `GET /api/admin/analytics?days=30` (aggregated traffic report) · `DELETE /api/admin/analytics` (clear history) |
 
 ---
 
@@ -256,6 +330,7 @@ Unauthenticated requests receive `401`.
 | Animation | **Three.js**, **Framer Motion**, **GSAP**, **Lenis** |
 | Data | **SQLite** via `better-sqlite3` |
 | Validation | **Zod** |
+| Analytics | First-party tracker (sendBeacon) · UA parser · 50+ source classifier · CDN headers + IP lookup + timezone fallback |
 | Icons | **Lucide React** |
 | Fonts | Space Grotesk (display) · Inter (body) · Vazirmatn (Persian) via `next/font` |
 
@@ -263,7 +338,7 @@ Unauthenticated requests receive `401`.
 
 SQLite tables created automatically in `src/lib/db.ts`:
 
-`projects` · `skills` · `experience` · `testimonials` · `blog_posts` · `contact_messages` · `site_settings`
+`projects` · `skills` · `experience` · `testimonials` · `blog_posts` · `contact_messages` · `site_settings` · `visits` · `geo_cache`
 
 ---
 

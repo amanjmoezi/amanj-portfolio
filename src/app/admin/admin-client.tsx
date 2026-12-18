@@ -3,11 +3,12 @@ import { useEffect, useRef, useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   LayoutDashboard, Mail, FolderKanban, Wrench, Briefcase, Quote, FileText, Settings, LogOut,
-  ExternalLink, Sun, Moon, Menu, X, Lock, Eye, EyeOff, Check, RefreshCw, AlertTriangle, ArrowUpRight, Sparkles, ShieldCheck,
+  ExternalLink, Sun, Moon, Menu, X, Lock, Eye, EyeOff, Check, RefreshCw, AlertTriangle, ArrowUpRight, Sparkles, ShieldCheck, Activity,
 } from 'lucide-react';
 import type { AdminData, Section } from './admin-types';
 import { BTN_PRIMARY } from './admin-types';
 import Overview from './sections/overview';
+import TrafficSection from './sections/traffic';
 import MessagesSection from './sections/messages';
 import ProjectsSection from './sections/projects';
 import SkillsSection from './sections/skills';
@@ -20,6 +21,7 @@ interface AdminProps extends AdminData { authed: boolean }
 
 const NAV: { id: Section; label: string; icon: typeof Mail; group: 'workspace' | 'content' | 'system' }[] = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, group: 'workspace' },
+  { id: 'traffic', label: 'Traffic', icon: Activity, group: 'workspace' },
   { id: 'messages', label: 'Inbox', icon: Mail, group: 'workspace' },
   { id: 'projects', label: 'Projects', icon: FolderKanban, group: 'content' },
   { id: 'skills', label: 'Skills', icon: Wrench, group: 'content' },
@@ -34,7 +36,7 @@ const GROUPS: { id: 'workspace' | 'content' | 'system'; label: string }[] = [
   { id: 'system', label: 'System' },
 ];
 const SECTION_TITLES: Record<Section, string> = {
-  overview: 'Overview', messages: 'Inbox', projects: 'Projects', skills: 'Skills',
+  overview: 'Overview', traffic: 'Traffic', messages: 'Inbox', projects: 'Projects', skills: 'Skills',
   experience: 'Experience', testimonials: 'Testimonials', posts: 'Blog posts', settings: 'Settings',
 };
 
@@ -294,6 +296,7 @@ export default function AdminClient(props: AdminProps) {
         {/* Content */}
         <main className="flex-1 w-full max-w-[1360px] mx-auto px-5 md:px-8 py-6 md:py-8">
           {section === 'overview' && <Overview data={data} onNavigate={setSection} />}
+          {section === 'traffic' && <TrafficSection data={data} refresh={refresh} notify={notify} />}
           {section === 'messages' && <MessagesSection data={data} refresh={refresh} notify={notify} />}
           {section === 'projects' && <ProjectsSection data={data} refresh={refresh} notify={notify} />}
           {section === 'skills' && <SkillsSection data={data} refresh={refresh} notify={notify} />}

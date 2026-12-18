@@ -48,6 +48,26 @@ export function initDb(d: Database.Database) {
     CREATE TABLE IF NOT EXISTS contact_messages (
       id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, email TEXT NOT NULL, subject TEXT,
       message TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT (datetime('now')), read INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS visits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      visitor_id TEXT NOT NULL, session_id TEXT NOT NULL DEFAULT '',
+      path TEXT NOT NULL DEFAULT '/', title TEXT NOT NULL DEFAULT '', referrer TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL DEFAULT 'direct', source_label TEXT NOT NULL DEFAULT 'Direct', source_category TEXT NOT NULL DEFAULT 'direct',
+      utm_source TEXT NOT NULL DEFAULT '', utm_medium TEXT NOT NULL DEFAULT '', utm_campaign TEXT NOT NULL DEFAULT '',
+      utm_content TEXT NOT NULL DEFAULT '', utm_term TEXT NOT NULL DEFAULT '',
+      country_code TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '',
+      city TEXT NOT NULL DEFAULT '', timezone TEXT NOT NULL DEFAULT '', language TEXT NOT NULL DEFAULT '',
+      device TEXT NOT NULL DEFAULT 'desktop', browser TEXT NOT NULL DEFAULT '', os TEXT NOT NULL DEFAULT '',
+      screen TEXT NOT NULL DEFAULT '', ip_hash TEXT NOT NULL DEFAULT '',
+      is_bot INTEGER NOT NULL DEFAULT 0, duration_ms INTEGER NOT NULL DEFAULT 0, scroll_depth INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL, created_ts INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS idx_visits_created ON visits(created_ts);
+    CREATE INDEX IF NOT EXISTS idx_visits_session ON visits(session_id);
+    CREATE INDEX IF NOT EXISTS idx_visits_source ON visits(source);
+    CREATE INDEX IF NOT EXISTS idx_visits_country ON visits(country_code);
+    CREATE TABLE IF NOT EXISTS geo_cache (
+      ip_hash TEXT PRIMARY KEY, country_code TEXT NOT NULL DEFAULT '', country TEXT NOT NULL DEFAULT '',
+      region TEXT NOT NULL DEFAULT '', city TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL);
   `);
 }
 
@@ -157,6 +177,69 @@ export function getSettings(): Record<string, string> {
 export function setSettings(values: Record<string, string>) {
   const stmt = getDb().prepare('INSERT OR REPLACE INTO site_settings (key,value) VALUES (?,?)');
   Object.entries(values).forEach(([k, v]) => stmt.run(k, v));
+}
+
+/* ---------------- Analytics (visits) ---------------- */
+export interface VisitRow {
+  id: number; visitorId: string; sessionId: string; path: string; title: string; referrer: string;
+  source: string; sourceLabel: string; sourceCategory: string;
+  utmSource: string; utmMedium: string; utmCampaign: string; utmContent: string; utmTerm: string;
+  countryCode: string; country: string; region: string; city: string; timezone: string; language: string;
+  device: string; browser: string; os: string; screen: string; ipHash: string;
+  isBot: number; durationMs: number; scrollDepth: number; createdAt: string; createdTs: number;
+}
+export type VisitInput = Omit<VisitRow, 'id' | 'createdAt' | 'createdTs'>;
+
+const VISIT_COLS = `id, visitor_id AS visitorId, session_id AS sessionId, path, title, referrer,
+  source, source_label AS sourceLabel, source_category AS sourceCategory,
+  utm_source AS utmSource, utm_medium AS utmMedium, utm_campaign AS utmCampaign, utm_content AS utmContent, utm_term AS utmTerm,
+  country_code AS countryCode, country, region, city, timezone, language,
+  device, browser, os, screen, ip_hash AS ipHash, is_bot AS isBot,
+  duration_ms AS durationMs, scroll_depth AS scrollDepth, created_at AS createdAt, created_ts AS createdTs`;
+
+export function insertVisit(v: VisitInput): number {
+  const now = Date.now();
+  const createdAt = new Date(now).toISOString();
+  const r = getDb().prepare(`INSERT INTO visits
+    (visitor_id, session_id, path, title, referrer, source, source_label, source_category,
+     utm_source, utm_medium, utm_campaign, utm_content, utm_term,
+     country_code, country, region, city, timezone, language, device, browser, os, screen, ip_hash,
+     is_bot, duration_ms, scroll_depth, created_at, created_ts)
+    VALUES (@visitorId, @sessionId, @path, @title, @referrer, @source, @sourceLabel, @sourceCategory,
+     @utmSource, @utmMedium, @utmCampaign, @utmContent, @utmTerm,
+     @countryCode, @country, @region, @city, @timezone, @language, @device, @browser, @os, @screen, @ipHash,
+     @isBot, @durationMs, @scrollDepth, @createdAt, @createdTs)`).run({ ...v, createdAt, createdTs: now });
+  return Number(r.lastInsertRowid);
+}
+
+export function getFirstVisitBySession(sessionId: string): VisitRow | undefined {
+  return getDb().prepare(`SELECT ${VISIT_COLS} FROM visits WHERE session_id = ? AND is_bot = 0 ORDER BY id ASC LIMIT 1`).get(sessionId) as unknown as VisitRow | undefined;
+}
+export function getVisitsSince(ts: number): VisitRow[] {
+  return getDb().prepare(`SELECT ${VISIT_COLS} FROM visits WHERE is_bot = 0 AND created_ts >= ? ORDER BY id DESC`).all(ts) as unknown as VisitRow[];
+}
+export function countBotsSince(ts: number): number {
+  return (getDb().prepare('SELECT COUNT(*) AS c FROM visits WHERE is_bot = 1 AND created_ts >= ?').get(ts) as { c: number }).c;
+}
+export function countLiveVisitors(sinceTs: number): number {
+  return (getDb().prepare('SELECT COUNT(DISTINCT visitor_id) AS c FROM visits WHERE is_bot = 0 AND created_ts >= ?').get(sinceTs) as { c: number }).c;
+}
+export function updateVisitEngagement(sessionId: string, path: string, durationMs: number, scrollDepth: number) {
+  const row = getDb().prepare('SELECT id FROM visits WHERE session_id = ? AND path = ? ORDER BY id DESC LIMIT 1').get(sessionId, path) as { id: number } | undefined;
+  if (!row) return;
+  getDb().prepare('UPDATE visits SET duration_ms = MAX(duration_ms, ?), scroll_depth = MAX(scroll_depth, ?) WHERE id = ?')
+    .run(Math.max(0, Math.round(durationMs)), Math.max(0, Math.min(100, Math.round(scrollDepth))), row.id);
+}
+export function getGeoCache(ipHash: string): { country_code: string; country: string; region: string; city: string } | undefined {
+  return getDb().prepare('SELECT country_code, country, region, city FROM geo_cache WHERE ip_hash = ?').get(ipHash) as { country_code: string; country: string; region: string; city: string } | undefined;
+}
+export function setGeoCache(ipHash: string, g: { country_code: string; country: string; region: string; city: string }) {
+  getDb().prepare('INSERT OR REPLACE INTO geo_cache (ip_hash, country_code, country, region, city, updated_at) VALUES (?,?,?,?,?,?)')
+    .run(ipHash, g.country_code, g.country, g.region, g.city, Date.now());
+}
+export function clearAnalytics() {
+  getDb().prepare('DELETE FROM visits').run();
+  getDb().prepare('DELETE FROM geo_cache').run();
 }
 
 /* ---------------- Seed content (mirror in scripts/seed.mjs) ---------------- */

@@ -1,6 +1,6 @@
 import type { Project, Skill, ExperienceItem, Testimonial, BlogPost, ContactMessage } from '@/lib/db';
 
-export type Section = 'overview' | 'messages' | 'projects' | 'skills' | 'experience' | 'testimonials' | 'posts' | 'settings';
+export type Section = 'overview' | 'traffic' | 'messages' | 'projects' | 'skills' | 'experience' | 'testimonials' | 'posts' | 'settings';
 
 export interface AdminData {
   projects: Project[];

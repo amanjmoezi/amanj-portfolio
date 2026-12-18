@@ -1,9 +1,9 @@
 'use client';
 import { useState, FormEvent } from 'react';
-import { Save, Download, ShieldCheck, User, Database, Globe } from 'lucide-react';
+import { Save, Download, ShieldCheck, User, Database, Globe, Activity, Trash2 } from 'lucide-react';
 import type { SectionProps } from '../admin-types';
 import { api, IN, BTN_PRIMARY, BTN_GHOST } from '../admin-types';
-import { Field } from '../admin-ui';
+import { Field, ConfirmDialog } from '../admin-ui';
 
 const FIELDS: { key: string; label: string; placeholder: string; rtl?: boolean; full?: boolean; textarea?: boolean }[] = [
   { key: 'name', label: 'Full name (EN)', placeholder: 'Amanj Moezzi' },
@@ -24,6 +24,8 @@ export default function SettingsSection({ data, refresh, notify }: SectionProps)
     return init;
   });
   const [busy, setBusy] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
 
   const save = async (e: FormEvent) => {
     e.preventDefault(); setBusy(true);
@@ -32,6 +34,15 @@ export default function SettingsSection({ data, refresh, notify }: SectionProps)
       refresh(); notify('Settings saved');
     } catch (err) { notify(err instanceof Error ? err.message : 'Failed to save', 'err'); }
     finally { setBusy(false); }
+  };
+
+  const clearTraffic = async () => {
+    setClearing(true);
+    try {
+      await api('/api/admin/analytics', 'DELETE');
+      setConfirmClear(false); refresh(); notify('Traffic history cleared');
+    } catch (err) { notify(err instanceof Error ? err.message : 'Failed to clear traffic', 'err'); }
+    finally { setClearing(false); }
   };
 
   const exportBackup = () => {
@@ -120,6 +131,16 @@ export default function SettingsSection({ data, refresh, notify }: SectionProps)
 
           <section className="glass rounded-3xl p-5 md:p-6">
             <h2 className="font-display font-semibold text-[15px] text-ink flex items-center gap-2 mb-1.5">
+              <Activity size={16} className="text-accent" aria-hidden /> Traffic history
+            </h2>
+            <p className="text-xs text-muted leading-relaxed mb-4">Remove every recorded visit, including aggregated country, source and engagement data. This cannot be undone.</p>
+            <button onClick={() => setConfirmClear(true)} className="w-full inline-flex items-center justify-center gap-2 rounded-full px-4 py-2.5 text-sm font-medium border border-rose-500/25 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20 transition-colors">
+              <Trash2 size={15} aria-hidden /> Clear traffic history
+            </button>
+          </section>
+
+          <section className="glass rounded-3xl p-5 md:p-6">
+            <h2 className="font-display font-semibold text-[15px] text-ink flex items-center gap-2 mb-1.5">
               <Globe size={16} className="text-accent" aria-hidden /> Portfolio
             </h2>
             <p className="text-xs text-muted leading-relaxed mb-4">Open the public site to preview changes as visitors see them.</p>
@@ -127,6 +148,15 @@ export default function SettingsSection({ data, refresh, notify }: SectionProps)
           </section>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmClear}
+        title="Clear all traffic history?"
+        message="Every recorded page view, source, country and engagement metric will be permanently deleted."
+        busy={clearing}
+        onCancel={() => setConfirmClear(false)}
+        onConfirm={clearTraffic}
+      />
     </div>
   );
 }
