@@ -24,8 +24,9 @@ export default function Footer() {
 
   const onSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    const form = e.currentTarget;
     setStatus('sending'); setError('');
-    const fd = new FormData(e.currentTarget);
+    const fd = new FormData(form);
     try {
       const res = await fetch('/api/contact', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -33,7 +34,7 @@ export default function Footer() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Request failed');
-      setStatus('ok'); e.currentTarget.reset();
+      setStatus('ok'); form.reset();
     } catch (err) {
       setStatus('err'); setError(err instanceof Error ? err.message : 'Error');
     }
