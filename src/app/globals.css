@@ -1,0 +1,122 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------- Design tokens (customize here) ---------- */
+:root {
+  --canvas: 7 8 13;        /* near-black #07080d */
+  --surface: 13 15 24;
+  --raised: 20 23 36;
+  --line: 255 255 255;     /* used at low alpha */
+  --ink: 237 240 255;
+  --muted: 148 155 178;
+  --accent: 129 140 248;   /* indigo */
+  --accent-soft: 99 102 241;
+  --violet: 167 139 250;
+  --cyan: 34 211 238;
+}
+html.light {
+  --canvas: 244 245 250;
+  --surface: 255 255 255;
+  --raised: 234 237 248;
+  --line: 15 18 40;
+  --ink: 13 16 32;
+  --muted: 92 100 124;
+  --accent: 79 70 229;
+  --accent-soft: 99 102 241;
+  --violet: 124 58 237;
+  --cyan: 8 145 178;
+}
+
+html { scroll-behavior: auto; }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+
+body {
+  @apply bg-canvas text-ink font-sans antialiased overflow-x-hidden;
+  transition: background-color .6s ease, color .6s ease;
+}
+::selection { background: rgb(var(--accent)); color: #fff; }
+
+/* Grain overlay */
+.grain::after {
+  content: ''; position: fixed; inset: -50%; z-index: 70; pointer-events: none; opacity: .05;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  animation: grain 8s steps(10) infinite;
+}
+@keyframes grain {
+  0%,100% { transform: translate(0,0) } 20% { transform: translate(-4%,3%) }
+  40% { transform: translate(3%,-4%) } 60% { transform: translate(-3%,-2%) } 80% { transform: translate(4%,2%) }
+}
+
+/* Glass card */
+.glass {
+  background: linear-gradient(160deg, rgb(var(--raised) / .72), rgb(var(--surface) / .45));
+  border: 1px solid rgb(var(--line) / .1);
+  backdrop-filter: blur(14px);
+  box-shadow: inset 0 1px 0 rgb(var(--line) / .08), 0 24px 60px -24px rgb(0 0 0 / .55);
+  transition: border-color .4s ease, transform .4s cubic-bezier(.22,1,.36,1);
+}
+.glass:hover { border-color: rgb(var(--accent) / .45); }
+
+/* Gradient text + blobs */
+.text-grad {
+  background: linear-gradient(100deg, rgb(var(--ink)) 20%, rgb(var(--accent)) 55%, rgb(var(--cyan)) 85%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.blob { position: absolute; border-radius: 9999px; filter: blur(90px); pointer-events: none; }
+
+/* Focus visibility */
+:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 3px; border-radius: 6px; }
+
+/* Hide native cursor only on fine pointers when custom cursor active */
+@media (hover: hover) and (pointer: fine) {
+  body.cursor-on, body.cursor-on a, body.cursor-on button, body.cursor-on input,
+  body.cursor-on textarea, body.cursor-on select, body.cursor-on [role='button'] { cursor: none; }
+}
+
+/* Marquee pause */
+.marquee-track:hover { animation-play-state: paused; }
+
+/* Blog prose (lightweight, no plugin) */
+.prose-blog p { @apply text-muted leading-8 mb-6 text-[1.05rem]; }
+.prose-blog h2 { @apply font-display text-2xl md:text-3xl text-ink mt-10 mb-4; }
+.prose-blog code { @apply font-mono text-sm bg-raised px-1.5 py-0.5 rounded text-cyan2; }
+.prose-blog pre { @apply bg-surface border border-line/10 rounded-2xl p-5 overflow-x-auto mb-6 text-sm; }
+.prose-blog pre code { @apply bg-transparent p-0; }
+.prose-blog ul { @apply list-disc ps-6 mb-6 space-y-2 text-muted; }
+.prose-blog strong { @apply text-ink; }
+
+/* Thin scrollbars for horizontal rails */
+.rail { scrollbar-width: none; }
+.rail::-webkit-scrollbar { display: none; }
+
+/* Ghost outline typography (scroll-scrubbed background words) */
+.outline-text {
+  color: transparent;
+  -webkit-text-stroke: 1px rgb(var(--ink) / 0.13);
+  text-stroke: 1px rgb(var(--ink) / 0.13);
+}
+@keyframes spin-slow { to { transform: rotate(360deg); } }
+.animate-spin-slow { animation: spin-slow 18s linear infinite; }
+[data-px], [data-scroll-x] { will-change: transform; }
+
+/* Admin panel */
+.admin-fade { animation: adminFade .2s ease both; }
+.admin-drawer { animation: adminSlide .3s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes adminFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes adminSlide { from { transform: translateX(48px); opacity: .35; } to { transform: none; opacity: 1; } }
+[dir='rtl'] .admin-drawer { animation-name: adminSlideRtl; }
+@keyframes adminSlideRtl { from { transform: translateX(-48px); opacity: .35; } to { transform: none; opacity: 1; } }
+.admin-scroll { scrollbar-width: thin; scrollbar-color: rgb(var(--line) / .2) transparent; }
+.admin-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+.admin-scroll::-webkit-scrollbar-thumb { background: rgb(var(--line) / .16); border-radius: 999px; }
+.admin-toast { animation: adminToast .3s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes adminToast { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* Reduced motion fallbacks */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  .grain::after { animation: none; }
+}
